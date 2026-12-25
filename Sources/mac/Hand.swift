@@ -2,7 +2,14 @@ import Cocoa
 /// the visible hand: every action goes through here, so nothing changes without the arrow being there
 enum Hand {
     static let fifo = NSTemporaryDirectory() + "mac-pilot"
-    static let home = CGPoint(x: (NSScreen.screens.first?.frame.width ?? 1728) / 2 - 8, y: 40)
+    /// the strip the arrow parks in: the right end of the notch, or a tab at the top centre without one
+    static let dock: CGRect = {
+        guard let s = NSScreen.screens.first else { return .zero }
+        guard s.safeAreaInsets.top > 0, let right = s.auxiliaryTopRightArea else { return CGRect(x: s.frame.width / 2 - 20, y: 0, width: 40, height: 24) }
+        return CGRect(x: right.minX - s.frame.minX - 20, y: 0, width: 56, height: s.safeAreaInsets.top)
+    }()
+    /// where the arrow's tip rests, so the small arrow sits centred in the part that shows
+    static let home = CGPoint(x: dock.maxX - 26, y: dock.midY - 8)
     static var pipe: Int32 = -1
     static var at = home
     static let store = UserDefaults(suiteName: "mac-pilot")!

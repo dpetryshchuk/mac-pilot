@@ -42,6 +42,14 @@ enum Overlay {
         words.foregroundColor = .white
         words.contentsScale = 2
         pill.addSublayer(words)
+        let slot = CALayer()
+        slot.frame = CGRect(x: Hand.dock.minX, y: screen.height - Hand.dock.maxY, width: Hand.dock.width, height: Hand.dock.height)
+        slot.backgroundColor = .black
+        slot.cornerRadius = 10
+        slot.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+        view.layer!.addSublayer(slot)
+        let small = CATransform3DMakeScale(0.7, 0.7, 1)
+        hand.transform = small
         hand.addSublayer(tip)
         hand.addSublayer(pill)
         hand.position = CGPoint(x: Hand.home.x, y: screen.height - Hand.home.y)
@@ -63,7 +71,9 @@ enum Overlay {
         func go(_ x: Double, _ y: Double, _ secs: Double) {
             let to = CGPoint(x: min(max(x, 2), screen.width - 24), y: min(max(screen.height - y, 24), screen.height - 2))
             let from = hand.presentation()?.position ?? hand.position
-            still { hand.position = to }
+            let size = hypot(x - Hand.home.x, y - Hand.home.y) < 2 ? small : CATransform3DIdentity
+            let was = hand.presentation()?.transform ?? hand.transform
+            still { hand.position = to; hand.transform = size }
             place()
             win.orderFrontRegardless()
             guard secs > 0 else { return }
@@ -73,6 +83,11 @@ enum Overlay {
             a.duration = secs
             a.timingFunction = CAMediaTimingFunction(controlPoints: 0.3, 0, 0.15, 1)
             hand.add(a, forKey: "position")
+            let g = CABasicAnimation(keyPath: "transform")
+            g.fromValue = was
+            g.toValue = size
+            g.duration = secs
+            hand.add(g, forKey: "transform")
         }
         func tap() {
             let k = CAKeyframeAnimation(keyPath: "transform.scale")
