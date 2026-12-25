@@ -15,11 +15,11 @@ plugins   set STRIP PLUGIN KNOB VALUE | power STRIP PLUGIN on|off | open STRIP P
           a value can be a change: fader "VOX" by 2 | send "VOX" delay by 3 | set VOX Compressor#1 Threshold -13dB
 mixes     snapshot NAME | restore NAME                            faders and sends only
 anything  click NAME[#N] | menu "File > Save" | key cmd+s | type TEXT | save
+          menus TEXT     finds menu items by name, for menu
           undo "STEP"    only when the last step in Logic is the one you name
 unnamed   look [WINDOW]   saves a picture of a Logic window, through Cua Driver
           tap X Y [front] | drag X Y X Y [front]     pixels in that picture; front brings Logic forward first
-          cua TOOL JSON   any other Cua Driver tool, aimed at Logic
-flow      run RECIPE|FILE [WORDS]     WORDS fill $1, $2 in it | wait MS | say TEXT | pace NUMBER (1 normal, 0.5 twice as fast) | arrow off | doctor
+flow      wait MS | say TEXT | pace NUMBER (1 normal, 0.5 twice as fast) | arrow off | doctor
 """
 
 /// name: (how many words it needs, may it run while a take records)
@@ -30,31 +30,12 @@ let table: [String: (Int, Bool)] = [
     "metronome": (1, false), "countin": (1, false), "select": (1, false), "mute": (2, false), "solo": (2, false), "arm": (2, false),
     "monitor": (2, false), "fader": (2, false), "pan": (2, false), "send": (3, false), "set": (4, false), "power": (3, false),
     "open": (2, false), "snapshot": (1, false), "restore": (1, false), "click": (1, false), "menu": (1, false), "key": (1, false),
-    "type": (1, false), "look": (0, true), "tap": (2, false), "drag": (4, false), "cua": (2, false), "doctor": (0, true), "undo": (1, false), "save": (0, false), "run": (1, true),
+    "type": (1, false), "look": (0, true), "tap": (2, false), "drag": (4, false), "doctor": (0, true), "undo": (1, false), "save": (0, false), "menus": (1, true),
 ]
 func onOff(_ s: String) -> Bool {
     switch s.lowercased() { case "on": return true; case "off": return false; default: fail("say on or off, not \(s)") }
 }
-func words(_ line: String) -> [String] {
-    var out = [String](), cur = "", quoted = false, any = false
-    for c in line {
-        if c == "\"" { quoted.toggle(); any = true }
-        else if c == " ", !quoted { if any || !cur.isEmpty { out.append(cur); cur = ""; any = false } }
-        else { cur.append(c) }
-    }
-    if any || !cur.isEmpty { out.append(cur) }
-    return out
-}
-func steps(_ a: [String]) -> [[String]] {
-    a.split(separator: ",").map(Array.init).flatMap { s -> [[String]] in
-        guard s[0] == "run", s.count > 1 else { return [s] }
-        let own = Bundle.main.executableURL!.resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent().path + "/recipes/\(s[1]).txt"
-        guard var t = (try? String(contentsOfFile: own, encoding: .utf8)) ?? (try? String(contentsOfFile: s[1], encoding: .utf8)) else { fail("no recipe \(s[1])") }
-        for (i, w) in s.dropFirst(2).enumerated() { t = t.replacingOccurrences(of: "$\(i + 1)", with: "\"\(w)\"") }
-        if let r = t.range(of: "\\$[0-9]", options: .regularExpression) { fail("\(s[1]) needs a word for \(t[r])") }
-        return t.split(separator: "\n").map(String.init).filter { !$0.hasPrefix("//") }.map(words).filter { !$0.isEmpty }.flatMap(steps)
-    }
-}
+func steps(_ a: [String]) -> [[String]] { a.split(separator: ",").map(Array.init) }
 let codes: [String: CGKeyCode] = ["return": 36, "tab": 48, "space": 49, "delete": 51, "escape": 53, "left": 123, "right": 124, "down": 125, "up": 126, ",": 43, ".": 47, "/": 44, ";": 41, "'": 39, "[": 33, "]": 30, "-": 27, "=": 24, "`": 50,
     "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11, "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17, "o": 31, "u": 32, "i": 34, "p": 35, "l": 37, "j": 38, "k": 40, "n": 45, "m": 46,
     "1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23, "9": 25, "7": 26, "8": 28, "0": 29]
@@ -104,7 +85,21 @@ func status() {
     if let saved { print("last saved \(saved.formatted(date: .abbreviated, time: .shortened))\(e == true ? ", has unsaved changes" : "")") }
 }
 
+/// reading moves nothing in Logic, so point at what is being read
+func point(_ s: [String]) {
+    let name = s.count > 1 ? s[1] : ""
+    switch s[0] {
+    case "status": Hand.fly(middle(Logic.button("Tempo")), "Reading the transport")
+    case "tracks": Logic.tracks().first.map { Hand.fly(middle($0.e), "Reading the tracks") }
+    case "levels": name.hasPrefix("/") ? Hand.send("say Reading a recording") : Hand.fly(middle(Logic.track(name).e), "Reading takes")
+    case "show": (name.isEmpty ? Mixer.strips.first : Mixer.strip(name)).map { Hand.fly(middle($0), "Reading the mix") }
+    case "look": Hand.fly(middle(Logic.main), "Looking")
+    case "list", "menus": Hand.fly(CGPoint(x: frame(Logic.main).midX, y: 70), "Finding \(name)")
+    default: break
+    }
+}
 func run(_ s: [String]) {
+    point(s)
     let a = s.dropFirst(), x = Array(a)
     switch s[0] {
     case "help": print(help)
@@ -147,13 +142,13 @@ func run(_ s: [String]) {
     case "snapshot": Mixer.snapshot(x[0])
     case "restore": Mixer.restore(x[0])
     case "click": Logic.click(x.joined(separator: " "))
+    case "menus": Logic.findMenu(x.joined(separator: " "))
     case "menu": Logic.menu(x.joined(separator: " "))
     case "key": key(x[0])
     case "type": typeText(x.joined(separator: " "))
     case "look": Cua.look(x.isEmpty ? nil : x.joined(separator: " "))
     case "tap": Cua.tap(x)
     case "drag": Cua.drag(x)
-    case "cua": Cua.raw(x[0], x.dropFirst().joined(separator: " "))
     case "doctor": Cua.doctor()
     case "undo": Logic.undo(x.joined(separator: " "))
     case "save": Logic.menu("File > Save")
@@ -177,6 +172,7 @@ for s in plan {
     if s.count - 1 < t.0 { fail("\(s[0]) needs \(t.0) words, see: logic help") }
 }
 let began = Date()
+if !["arrow", "help", "doctor"].contains(plan.first?.first ?? "help") { Hand.connect() }
 for s in plan {
     if !table[s[0]]!.1 { Logic.hold() }
     run(s)

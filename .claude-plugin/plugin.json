@@ -1,7 +1,0 @@
-{
-  "name": "logic-pro-producer-agent",
-  "version": "0.1.0",
-  "description": "A producer for Logic Pro: Claude works the real mixer, plugins and takes by name, with a visible arrow, and uses Cua Driver for everything Logic does not name",
-  "author": { "name": "dpetryshchuk" },
-  "license": "MIT"
-}

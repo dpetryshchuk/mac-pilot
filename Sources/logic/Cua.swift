@@ -91,19 +91,11 @@ enum Cua {
         call("drag", ["pid": pid, "window_id": s.id, "from_x": q.p[0], "from_y": q.p[1], "to_x": q.p[2], "to_y": q.p[3], "duration_ms": ms].merging(q.extra) { $1 })
         print("dragged \(a.joined(separator: " "))")
     }
-    /// any other Cua Driver tool, aimed at Logic
-    static func raw(_ tool: String, _ json: String) {
-        guard var a = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] else { fail("the words after \(tool) must be one JSON object") }
-        if a["pid"] == nil { a["pid"] = pid }
-        quiet
-        let d = call(tool, a)
-        print(String(decoding: (try? JSONSerialization.data(withJSONObject: d, options: [.prettyPrinted, .sortedKeys])) ?? Data(), as: UTF8.self))
-    }
     static func doctor() {
         let open = NSWorkspace.shared.runningApplications.contains { Logic.ids.contains($0.bundleIdentifier ?? "") }
         print("Logic Pro: \(open ? "open" : "not open")")
         print("Accessibility for this app: \(AXIsProcessTrusted() ? "on" : "off, turn it on in System Settings, Privacy & Security")")
-        guard binary != nil else { print("Cua Driver: not installed, so look, tap, drag and cua will not work"); return }
+        guard binary != nil else { print("Cua Driver: not installed, so look, tap and drag will not work"); return }
         print("Cua Driver: \(tidy(shell(["--version"]).0))")
         print(shell(["permissions", "status"]).0.trimmingCharacters(in: .whitespacesAndNewlines))
     }

@@ -106,6 +106,19 @@ enum Logic {
         act(item)
         print("\(title): done")
     }
+    static func findMenu(_ q: String) {
+        func walk(_ e: AXUIElement, _ path: String) {
+            for c in children(e) {
+                if role(c) == "Menu" { walk(c, path); continue }
+                let n = text(c, "AXTitle")
+                if n.isEmpty || n == "Apple" { continue }
+                let full = path.isEmpty ? n : path + " > " + n
+                if n.localizedCaseInsensitiveContains(q) { print(full) }
+                walk(c, full)
+            }
+        }
+        walk(attr(root, "AXMenuBar") as! AXUIElement, "")
+    }
     static func menu(_ path: String) {
         let parts = path.components(separatedBy: ">").map(tidy)
         if parts.count == 2, parts[1].lowercased() != "undo history", ["undo", "redo"].contains(where: { parts[1].lowercased().hasPrefix($0) }) { fail("use: undo \"STEP\"") }

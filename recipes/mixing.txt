@@ -1,3 +1,0 @@
-// warmth back on $1 once the singing is done
-power $1 ChromaGlow on
-countin off

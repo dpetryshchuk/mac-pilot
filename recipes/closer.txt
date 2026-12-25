@@ -1,3 +1,0 @@
-// $1 drier, so it feels close to the ear, for a verse
-send $1 reverb by -2
-send $1 delay by -2
