@@ -1,0 +1,4 @@
+// $1 wider and a little louder, for a chorus
+fader $1 by 1
+send $1 widener by 2
+send $1 reverb by 1

@@ -1,0 +1,3 @@
+// lightest chain on $1 while singing
+power $1 ChromaGlow off
+countin on

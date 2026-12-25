@@ -1,0 +1,2 @@
+// pitch correction on $1 slower, so slides and vibrato stay
+set $1 "Pitch Correction" Response by 30
