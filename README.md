@@ -1,32 +1,46 @@
-# Logic Pro Producer Agent
+# Mac Pilot
 
-Tell Claude "make the chorus bigger" and watch an arrow do it in your open Logic Pro project.
+Tell Claude what you want done on your Mac and watch an arrow do it, in any app.
+
+- **Fast.** It finds buttons, fields and menus by name instead of studying screenshots. A list of a few hundred controls takes about a third of a second.
+- **Visible.** Every move is drawn by one arrow that stays above all windows.
+- **Works in the background** where the app allows it.
+- **Extra good at Logic Pro:** faders, sends, plugin knobs, takes and recording by name.
+
+It reads apps through macOS accessibility, and uses [Cua Driver](https://cua.ai/docs/cua-driver) to see and drag things that have no name.
 
 ## Install
 
-Needs a Mac with Xcode command line tools, Claude Code, and Logic Pro in English.
+Needs a Mac with Xcode command line tools, and Claude Code. Apps should be in English for menu names to match the examples.
 
-    git clone https://github.com/dpetryshchuk/logic-pro-producer-agent
-    cd logic-pro-producer-agent
+    git clone https://github.com/dpetryshchuk/mac-pilot
+    cd mac-pilot
     ./build.sh
     mkdir -p ~/.claude/skills
-    ln -s "$PWD/skills/logic-pro" ~/.claude/skills/logic-pro
-    bin/logic doctor
+    ln -s "$PWD/skills/mac" "$PWD/skills/logic-pro" ~/.claude/skills/
+    bin/mac doctor
 
-`doctor` says what is missing. The app you run it from needs Accessibility permission.
-[Cua Driver](https://cua.ai/docs/cua-driver) is optional: it lets Claude see Logic's windows and drag things that have no name, like regions.
+`doctor` says what is missing. The app you run it from needs Accessibility permission. Cua Driver is optional.
 
 ## Use
 
-Open your project, start Claude Code, and say what you want:
+Start Claude Code and say what you want:
 
-- "The vocal is too robotic."
-- "Make the chorus bigger than the verse."
-- "Take the chorus again from the top."
+- "Put my notes window on the left and make a new note called Groceries."
+- "Turn on dark mode in System Settings."
+- "In Logic, make the chorus bigger than the verse."
 
-It moves the real faders and knobs, tells you the old and new values, and plays nothing out loud unless you ask.
-It cannot hear, so your ears decide. Save often.
+Or type it yourself:
 
-Prefer typing commands? `bin/logic help`.
+    bin/mac on Calculator , click 7 , click Multiply , click 6 , click Equals , list "Edit field"
+    bin/mac on TextEdit , menu "File > New" , type "hello" , place left
+    bin/mac help
+
+## Good to know
+
+- It can press anything you can. The skill tells Claude to ask before sending, paying or deleting, but that is an instruction, not a lock.
+- Some apps, such as Spotify, show no names. Those need Cua Driver and pictures, which is slower.
+- Typing and some clicks bring the app forward, or borrow the real pointer for a moment.
+- The arrow is drawn on the main display only.
 
 MIT license. Not affiliated with Apple or Cua.

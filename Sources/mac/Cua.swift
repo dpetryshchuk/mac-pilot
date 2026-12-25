@@ -1,12 +1,12 @@
 import Cocoa
-/// Cua Driver: pictures of Logic's windows, and clicks and drags on things Logic gives no name
+/// Cua Driver: pictures of an app's windows, and clicks and drags on things with no name
 enum Cua {
     static let binary: String? = {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let path = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map { String($0) + "/cua-driver" }
         return ([home + "/.local/bin/cua-driver"] + path).first { FileManager.default.isExecutableFile(atPath: $0) }
     }()
-    static let pid = Int(Logic.app.processIdentifier)
+    static var pid: Int { Int(App.pid) }
 
     static func shell(_ args: [String]) -> (String, Int32) {
         guard let binary else { fail("Cua Driver is not installed, see https://cua.ai/docs/cua-driver") }
@@ -22,7 +22,7 @@ enum Cua {
     }
     @discardableResult static func call(_ tool: String, _ args: [String: Any]) -> [String: Any] {
         var a = args
-        if a["session"] == nil { a["session"] = "logic-pro" }
+        if a["session"] == nil { a["session"] = "mac-pilot" }
         let json = String(decoding: try! JSONSerialization.data(withJSONObject: a), as: UTF8.self)
         let (out, code) = shell(["call", tool, json])
         let d = (try? JSONSerialization.jsonObject(with: Data(out.utf8)) as? [String: Any]) ?? [:]
@@ -33,7 +33,7 @@ enum Cua {
     static let quiet: Void = { call("set_agent_cursor", ["enabled": false]) }()
 
     // the last picture, so later steps can point into it
-    static let note = URL(fileURLWithPath: NSTemporaryDirectory() + "logic-pilot-look.json")
+    static let note = URL(fileURLWithPath: NSTemporaryDirectory() + "mac-pilot-look.json")
     static func bounds(_ id: Int) -> CGRect? {
         let all = CGWindowListCopyWindowInfo([.optionIncludingWindow], CGWindowID(id)) as? [[String: Any]] ?? []
         guard let w = all.first, w[kCGWindowOwnerPID as String] as? Int == pid, let b = w[kCGWindowBounds as String] else { return nil }
@@ -49,8 +49,8 @@ enum Cua {
         fail("that window is not on screen")
     }
     static func look(_ title: String?) {
-        let w = title.map { match($0, Logic.windows, { text($0, "AXTitle") }, "window") } ?? Logic.main
-        let n = id(w), file = NSTemporaryDirectory() + "logic-pilot-look.png"
+        let w = App.pick(title)
+        let n = id(w), file = NSTemporaryDirectory() + "mac-pilot-look.png"
         try? FileManager.default.removeItem(atPath: file)
         let d = call("get_window_state", ["pid": pid, "window_id": n, "include_accessibility_tree": false, "screenshot_out_file": file])
         guard FileManager.default.fileExists(atPath: file), let i = NSImageRep(contentsOfFile: file) else { fail("no picture: \(d["screenshot_error"] ?? "check Screen Recording permission")") }
@@ -59,7 +59,7 @@ enum Cua {
     }
     static func seen() -> (id: Int, w: Double, h: Double, box: CGRect) {
         guard let raw = try? Data(contentsOf: note), let d = try? JSONSerialization.jsonObject(with: raw) as? [String: Int],
-              let n = d["id"], let w = d["w"], let h = d["h"], let b = bounds(n) else { fail("look at the window first: logic look") }
+              let n = d["id"], let w = d["w"], let h = d["h"], let b = bounds(n) else { fail("look at the window first: mac look") }
         return (n, Double(w), Double(h), b)
     }
     static func points(_ a: [String]) -> (p: [Double], extra: [String: Any], label: String) {

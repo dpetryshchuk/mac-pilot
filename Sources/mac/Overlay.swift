@@ -1,5 +1,5 @@
 import Cocoa
-/// a click-through window above everything that draws the arrow and its caption, there whenever Logic is open
+/// a click-through window above everything that draws the arrow and its caption, there until told to quit
 enum Overlay {
     static func run() -> Never {
         let app = NSApplication.shared
@@ -79,13 +79,6 @@ enum Overlay {
             k.values = [1, 0.65, 1.12, 1]
             k.duration = 0.22
             tip.add(k, forKey: "tap")
-        }
-        for (event, open) in [(NSWorkspace.didTerminateApplicationNotification, false), (NSWorkspace.didLaunchApplicationNotification, true)] {
-            NSWorkspace.shared.notificationCenter.addObserver(forName: event, object: nil, queue: .main) { n in
-                let a = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-                guard Logic.ids.contains(a?.bundleIdentifier ?? "") else { return }
-                if open { win.orderFrontRegardless() } else { win.orderOut(nil) }
-            }
         }
         Thread.detachNewThread {
             let f = fopen(Hand.fifo, "r+")!

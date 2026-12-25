@@ -50,7 +50,7 @@ enum Plugins {
             var a: CFArray?
             if r == "Button" { AXUIElementCopyActionNames(e, &a) }
             let turns = r == "Slider" || (r == "Button" && ((a as? [String])?.contains("AXIncrement") ?? false))
-            return turns && !shown(e).isEmpty ? (Logic.label(e), e) : nil
+            return turns && !shown(e).isEmpty ? (App.label(e), e) : nil
         }
     }
     static func list(_ n: String, _ plug: String) {

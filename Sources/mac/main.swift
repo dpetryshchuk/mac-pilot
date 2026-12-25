@@ -1,9 +1,20 @@
 import Cocoa
 
 let help = """
-logic COMMAND ... [ , COMMAND ... ]     a lone comma joins steps into one flight; quote names with spaces
+mac COMMAND ... [ , COMMAND ... ]     a lone comma joins steps into one flight; quote names with spaces
 
-look      status | show [STRIP] | tracks | list [TEXT] | knobs STRIP PLUGIN | levels TRACK|FILE
+ANY APP   on APP          the steps after it work on that open app; without it, the app in front
+          launch APP|FILE|URL | apps | windows | front | place left|right|full|X Y W H
+          list [TEXT] | read [WINDOW] | click NAME[#N] | fill FIELD TEXT | waitfor NAME [SECONDS]
+          menus TEXT | menu "File > Save" | key cmd+s | type TEXT | scroll up|down PAGES
+          undo "STEP"     only when the last step in that app is the one you name
+unnamed   look [WINDOW]   saves a picture of a window, through Cua Driver
+          tap X Y [front] | drag X Y X Y [front]     pixels in that picture; front brings the app forward first
+flow      wait MS | say TEXT | pace NUMBER (1 normal, 0.5 twice as fast) | arrow off | doctor
+
+LOGIC PRO: logic is the same tool, already on Logic; these always act on Logic
+
+look      status | show [STRIP] | tracks | knobs STRIP PLUGIN | levels TRACK|FILE
           reduction STRIP BAR BAR|SECTION aloud    plays those bars through the speakers
 transport play | stop | record | goto BAR|SECTION | loop on|off|selection | metronome on|off | countin on|off
           take SECTION   stops, goes back to the start of the section and records again
@@ -13,13 +24,7 @@ mix       fader STRIP DB | pan STRIP N | send STRIP BUS DB       BUS: reverb, de
 plugins   set STRIP PLUGIN KNOB VALUE | power STRIP PLUGIN on|off | open STRIP PLUGIN
           PLUGIN: Compressor#2 is the second from the top     KNOB: a name, or #3 from knobs
           a value can be a change: fader "VOX" by 2 | send "VOX" delay by 3 | set VOX Compressor#1 Threshold -13dB
-mixes     snapshot NAME | restore NAME                            faders and sends only
-anything  click NAME[#N] | menu "File > Save" | key cmd+s | type TEXT | save
-          menus TEXT     finds menu items by name, for menu
-          undo "STEP"    only when the last step in Logic is the one you name
-unnamed   look [WINDOW]   saves a picture of a Logic window, through Cua Driver
-          tap X Y [front] | drag X Y X Y [front]     pixels in that picture; front brings Logic forward first
-flow      wait MS | say TEXT | pace NUMBER (1 normal, 0.5 twice as fast) | arrow off | doctor
+mixes     snapshot NAME | restore NAME                            faders and sends only; save saves the project
 """
 
 /// name: (how many words it needs, may it run while a take records)
@@ -30,8 +35,11 @@ let table: [String: (Int, Bool)] = [
     "metronome": (1, false), "countin": (1, false), "select": (1, false), "mute": (2, false), "solo": (2, false), "arm": (2, false),
     "monitor": (2, false), "fader": (2, false), "pan": (2, false), "send": (3, false), "set": (4, false), "power": (3, false),
     "open": (2, false), "snapshot": (1, false), "restore": (1, false), "click": (1, false), "menu": (1, false), "key": (1, false),
-    "type": (1, false), "look": (0, true), "tap": (2, false), "drag": (4, false), "doctor": (0, true), "undo": (1, false), "save": (0, false), "menus": (1, true),
+    "type": (1, false), "look": (0, true), "tap": (2, false), "drag": (4, false), "doctor": (0, true), "on": (1, true), "launch": (1, true), "apps": (0, true), "windows": (0, true), "front": (0, true), "place": (1, false), "read": (0, true), "fill": (2, false), "waitfor": (1, true), "scroll": (1, false), "undo": (1, false), "save": (0, false), "menus": (1, true),
 ]
+/// steps that work on whatever app is chosen; the rest are Logic's own
+let anywhere: Set<String> = ["on", "launch", "apps", "windows", "front", "place", "list", "read", "click", "fill", "waitfor", "menus", "menu", "key", "type", "scroll", "undo", "look", "tap", "drag"]
+let plain: Set<String> = ["wait", "say", "pace", "arrow", "help", "doctor"]
 func onOff(_ s: String) -> Bool {
     switch s.lowercased() { case "on": return true; case "off": return false; default: fail("say on or off, not \(s)") }
 }
@@ -52,23 +60,25 @@ func key(_ combo: String) {
     }
     guard let code else { fail("no key in \(combo)") }
     if code == codes["z"], flags.contains(.maskCommand) { fail("undo by key is blind, use: undo \"STEP\"") }
-    Hand.fly(CGPoint(x: frame(Logic.main).midX, y: frame(Logic.main).minY + 60), "Key \(combo)")
+    Hand.fly(CGPoint(x: frame(App.window).midX, y: frame(App.window).minY + 60), "Key \(combo)")
+    App.front()
     Hand.send("tap")
     for down in [true, false] {
         let e = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)!
         e.flags = flags
-        e.postToPid(Logic.app.processIdentifier)
+        e.postToPid(App.pid)
     }
     print("key \(combo): sent")
 }
 func typeText(_ t: String) {
-    Hand.send("say Type \(t)")
+    App.front()
+    Hand.send("say Type \(t.prefix(40))")
     for c in t {
         for down in [true, false] {
             let e = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down)!
             let u = Array(String(c).utf16)
             e.keyboardSetUnicodeString(stringLength: u.count, unicodeString: u)
-            e.postToPid(Logic.app.processIdentifier)
+            e.postToPid(App.pid)
         }
         usleep(4000)
     }
@@ -93,8 +103,9 @@ func point(_ s: [String]) {
     case "tracks": Logic.tracks().first.map { Hand.fly(middle($0.e), "Reading the tracks") }
     case "levels": name.hasPrefix("/") ? Hand.send("say Reading a recording") : Hand.fly(middle(Logic.track(name).e), "Reading takes")
     case "show": (name.isEmpty ? Mixer.strips.first : Mixer.strip(name)).map { Hand.fly(middle($0), "Reading the mix") }
-    case "look": Hand.fly(middle(Logic.main), "Looking")
-    case "list", "menus": Hand.fly(CGPoint(x: frame(Logic.main).midX, y: 70), "Finding \(name)")
+    case "look": Hand.fly(middle(App.window), "Looking")
+    case "read", "windows": Hand.fly(middle(App.window), "Reading")
+    case "list", "menus": Hand.fly(CGPoint(x: frame(App.window).midX, y: 70), "Finding \(name)")
     default: break
     }
 }
@@ -106,7 +117,17 @@ func run(_ s: [String]) {
     case "status": status()
     case "show": Mixer.show(x.first)
     case "tracks": Logic.listTracks()
-    case "list": Logic.items().filter { x.isEmpty || $0.name.localizedCaseInsensitiveContains(x[0]) || x[0].isEmpty }.forEach { print("\($0.role) | \($0.name.prefix(70)) | \($0.value.prefix(40)) | \($0.window.suffix(28))") }
+    case "on": App.on(x.joined(separator: " "))
+    case "launch": App.launch(x.joined(separator: " "))
+    case "apps": App.running().forEach { print("\($0.localizedName ?? "")\($0.processIdentifier == NSWorkspace.shared.frontmostApplication?.processIdentifier ? "  (in front)" : "")") }
+    case "windows": App.listWindows()
+    case "front": App.front(); print("\(App.target.localizedName ?? "") is in front")
+    case "place": App.place(x)
+    case "list": App.list(x.joined(separator: " "))
+    case "read": App.read(x.isEmpty ? nil : x.joined(separator: " "))
+    case "fill": App.fill(x[0], x.dropFirst().joined(separator: " "))
+    case "waitfor": App.waitFor(x[0], x.count > 1 ? number(x[1]) : 10)
+    case "scroll": App.scroll(x[0], x.count > 1 ? number(x[1]) : 1)
     case "levels": Takes.report(x[0])
     case "reduction":
         guard x.last == "aloud" else { fail("this plays the song out loud, end it with: aloud") }
@@ -123,7 +144,7 @@ func run(_ s: [String]) {
         Logic.toggle("Record", true)
     case "sections": Sections.all().sorted { $0.value[0] < $1.value[0] }.forEach { print("\($0.key): bars \(Int($0.value[0])) to \(Int($0.value[1]))") }
     case "section": Sections.add(x[0], number(x[1]), number(x[2]))
-    case "loop": x[0] == "selection" ? Logic.menu("Navigate > Set Rounded Locators by Selection and Enable Cycle") : Logic.toggle("Cycle", onOff(x[0]))
+    case "loop": x[0] == "selection" ? App.menu("Navigate > Set Rounded Locators by Selection and Enable Cycle") : Logic.toggle("Cycle", onOff(x[0]))
     case "metronome": Logic.toggle("Metronome", onOff(x[0]))
     case "countin": Logic.toggle("Count In", onOff(x[0]))
     case "select": Logic.trackSwitch(x[0], "Has Focus", true)
@@ -141,17 +162,17 @@ func run(_ s: [String]) {
         print("open \(x[0]) \(x[1])")
     case "snapshot": Mixer.snapshot(x[0])
     case "restore": Mixer.restore(x[0])
-    case "click": Logic.click(x.joined(separator: " "))
-    case "menus": Logic.findMenu(x.joined(separator: " "))
-    case "menu": Logic.menu(x.joined(separator: " "))
+    case "click": App.click(x.joined(separator: " "))
+    case "menus": App.findMenu(x.joined(separator: " "))
+    case "menu": App.menu(x.joined(separator: " "))
     case "key": key(x[0])
     case "type": typeText(x.joined(separator: " "))
     case "look": Cua.look(x.isEmpty ? nil : x.joined(separator: " "))
     case "tap": Cua.tap(x)
     case "drag": Cua.drag(x)
     case "doctor": Cua.doctor()
-    case "undo": Logic.undo(x.joined(separator: " "))
-    case "save": Logic.menu("File > Save")
+    case "undo": App.undo(x.joined(separator: " "))
+    case "save": App.menu("File > Save")
     case "wait": usleep(UInt32(max(0, number(x[0])) * 1000))
     case "say": Hand.send("say " + x.joined(separator: " "))
     case "pace": Hand.store.set(max(0.05, number(x[0])), forKey: "pace"); print("pace \(x[0])")
@@ -172,9 +193,17 @@ for s in plan {
     if s.count - 1 < t.0 { fail("\(s[0]) needs \(t.0) words, see: logic help") }
 }
 let began = Date()
+let asLogic = !(CommandLine.arguments[0] as NSString).lastPathComponent.hasPrefix("mac")
 if !["arrow", "help", "doctor"].contains(plan.first?.first ?? "help") { Hand.connect() }
 for s in plan {
-    if !table[s[0]]!.1 { Logic.hold() }
+    if !plain.contains(s[0]) {
+        if !anywhere.contains(s[0]) { App.use(Logic.app) }
+        else if App.target == nil, !["on", "launch", "apps"].contains(s[0]) {
+            App.use(asLogic ? Logic.app : NSWorkspace.shared.frontmostApplication ?? Logic.app)
+        }
+        // a take being recorded is never disturbed
+        if !table[s[0]]!.1, App.target?.processIdentifier == Logic.current?.processIdentifier { Logic.hold() }
+    }
     run(s)
 }
 Plugins.close()

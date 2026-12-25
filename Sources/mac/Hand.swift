@@ -1,11 +1,11 @@
 import Cocoa
-/// the visible hand: every action goes through here, so nothing in Logic changes without the arrow being there
+/// the visible hand: every action goes through here, so nothing changes without the arrow being there
 enum Hand {
-    static let fifo = NSTemporaryDirectory() + "logic-pilot"
+    static let fifo = NSTemporaryDirectory() + "mac-pilot"
     static let home = CGPoint(x: (NSScreen.screens.first?.frame.width ?? 1728) / 2 - 8, y: 40)
     static var pipe: Int32 = -1
     static var at = home
-    static let store = UserDefaults(suiteName: "logic-pilot")!
+    static let store = UserDefaults(suiteName: "mac-pilot")!
     static var pace: Double { let v = store.double(forKey: "pace"); return v == 0 ? 1 : v }
 
     static func send(_ line: String) {
@@ -42,9 +42,9 @@ enum Hand {
         send("tap")
         act(e)
     }
-    /// track header buttons ignore accessibility, so borrow the real pointer for one click and put it back
+    /// some controls ignore accessibility, such as track header buttons, so borrow the real pointer for one click and put it back
     static func touch(_ e: AXUIElement, _ say: String? = nil) {
-        if !Logic.app.isActive { Logic.app.activate(); until(1) { Logic.app.isActive } }
+        App.front()
         let p = middle(e)
         fly(p, say)
         var under: AXUIElement?, owner: pid_t = 0, box: AXUIElement?
@@ -53,7 +53,7 @@ enum Hand {
             AXUIElementGetPid(u, &owner)
             box = role(u) == "Window" ? u : (attr(u, "AXWindow") as! AXUIElement?)
         }
-        guard owner == Logic.app.processIdentifier, box.map({ CFEqual($0, Logic.main) }) ?? true else { fail("\(say ?? "that button") is covered by another window") }
+        guard owner == App.pid, box.map({ b in CFEqual(b, (attr(e, "AXWindow") ?? b) as! AXUIElement) }) ?? true else { fail("\(say ?? "that button") is covered by another window") }
         send("tap")
         let back = CGEvent(source: nil)!.location
         for t in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {

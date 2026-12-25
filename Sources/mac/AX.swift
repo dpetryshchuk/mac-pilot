@@ -35,8 +35,9 @@ func middle(_ e: AXUIElement) -> CGPoint { let f = frame(e); return CGPoint(x: f
 /// Logic can pile thousands of dead splitters under one track header, so only both ends of a huge node are read
 func children(_ e: AXUIElement) -> [AXUIElement] {
     var n: CFIndex = 0
-    AXUIElementGetAttributeValueCount(e, "AXChildren" as CFString, &n)
-    if n == 0 { return [] }
+    let counted = AXUIElementGetAttributeValueCount(e, "AXChildren" as CFString, &n) == .success
+    // Chromium cannot count, so an uncounted or empty answer is read whole
+    if !counted || n == 0 { return (attr(e, "AXChildren") as? [AXUIElement]) ?? [] }
     let read = { (from: CFIndex, count: CFIndex) -> [AXUIElement] in
         var got: CFArray?
         AXUIElementCopyAttributeValues(e, "AXChildren" as CFString, from, count, &got)
