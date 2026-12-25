@@ -95,6 +95,12 @@ enum Overlay {
             k.duration = 0.22
             tip.add(k, forKey: "tap")
         }
+        // only for people who chose a T3 Code project
+        let chat = T3.project == nil ? nil : ChatBox { words in
+            caption = words
+            place()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { if caption == words { caption = ""; place() } }
+        }
         Thread.detachNewThread {
             let f = fopen(Hand.fifo, "r+")!
             var buf = [CChar](repeating: 0, count: 1024)
@@ -109,7 +115,7 @@ enum Overlay {
                 }
             }
         }
-        app.run()
+        withExtendedLifetime(chat) { app.run() }
         exit(0)
     }
 }
