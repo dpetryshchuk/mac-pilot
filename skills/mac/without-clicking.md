@@ -22,6 +22,7 @@ On Dima's Mac a lasting setting also belongs in `system.defaults` in `~/dotfiles
 | Finder toolbar | quit Finder, write `NSToolbar Configuration Browser` in com.apple.finder, open Finder. Full example in `~/dotfiles/configuration.nix`. AirDrop is `com.apple.finder.AirD`; an app is `com.apple.finder.loc ` (ends in a space) plus its path under `TB Item Plists`, keyed by its place in the list from 0 |
 | Finder smart folder | write a `.savedSearch` plist to `~/Library/Saved Searches/`, `open -g` it. Example in `~/dotfiles/home/Library/Saved Searches/`. Test the query with `mdfind` first |
 | Open a sidebar section in a Finder window | System Events: set attribute `AXDisclosing` of its row to true |
+| Wallpaper | `osascript -l JavaScript ~/dotfiles/home/bin/daily-wallpaper.js FOLDER` sets today's picture from a folder, no permission needed, current Space only. System Events' rotation settings fail on macOS 27 |
 
 ## Keys System Settings and Finder write
 Seen by changing the switch and reading the key. Writing them by command is not tried yet; move a row up once it is.
