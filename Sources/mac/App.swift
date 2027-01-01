@@ -10,6 +10,7 @@ enum App {
         target = a
         root = AXUIElementCreateApplication(a.processIdentifier)
         AXUIElementSetMessagingTimeout(root, 3)
+        Hand.send("app \(a.processIdentifier)")
         if Logic.ids.contains(a.bundleIdentifier ?? "") { return }
         // Electron and browser apps hide their page from accessibility until asked
         let web = AXUIElementSetAttributeValue(root, "AXManualAccessibility" as CFString, true as CFTypeRef) == .success
@@ -179,6 +180,8 @@ enum App {
         AXUIElementIsAttributeSettable(i.e, "AXSelected" as CFString, &can)
         // off screen web and list content has to be scrolled in before the arrow can point at it
         act(i.e, "AXScrollToVisible")
+        // an open menu draws above every window, even when its own is covered
+        if ["PopUpButton", "MenuButton"].contains(i.role), !Hand.shows(pid, middle(i.e)) { fail("\(i.name) opens a menu over the window in front; use front first, or set it from the command line") }
         // a press that opens a dialog does not answer until the dialog closes
         AXUIElementSetMessagingTimeout(i.e, 0.5)
         let name = String(i.name.prefix(60))
@@ -282,7 +285,7 @@ enum App {
             if chain.count == 2 { AXUIElementSetMessagingTimeout(leaf, 1); act(leaf) }
             else { children(top).first.map { _ = act($0, "AXCancel") }; usleep(60000); act(leaf) }
         } else {
-            Hand.fly(CGPoint(x: frame(window).midX, y: 70), parts.joined(separator: " > "))
+            Hand.fly(CGPoint(x: frame(window).midX, y: frame(window).minY + 40), parts.joined(separator: " > "))
             act(leaf)
         }
         print("menu \(name): sent")

@@ -5,7 +5,6 @@ Tell Claude what you want done on your Mac and watch an arrow do it, in any app.
 - **Fast.** It finds buttons, fields and menus by name instead of studying screenshots. A list of a few hundred controls takes about a third of a second.
 - **Visible.** Every move is drawn by one arrow that stays above all windows.
 - **Works in the background** where the app allows it.
-- **T3 Code in the notch:** hover over the notch, type, press Enter, and the reply comes back there. Turn it on with `bin/mac chat FOLDER`.
 - **Extra good at Logic Pro:** faders, sends, plugin knobs, takes and recording by name.
 
 It reads apps through macOS accessibility, and uses [Cua Driver](https://cua.ai/docs/cua-driver) to see and drag things that have no name.

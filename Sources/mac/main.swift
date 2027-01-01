@@ -1,5 +1,17 @@
 import Cocoa
 
+/// macOS finds no bundle, and AppKit crashes, when called through a symlink and ".."; start again from the real path
+func startFromRealPath() {
+    var size: UInt32 = 0
+    _NSGetExecutablePath(nil, &size)
+    var given = [CChar](repeating: 0, count: Int(size))
+    guard _NSGetExecutablePath(&given, &size) == 0, let real = realpath(given, nil), strcmp(given, real) != 0 else { return }
+    execv(real, CommandLine.unsafeArgv)
+    print("error: could not start from \(String(cString: real))")
+    exit(1)
+}
+startFromRealPath()
+
 let help = """
 mac COMMAND ... [ , COMMAND ... ]     a lone comma joins steps into one flight; quote names with spaces
 
@@ -10,8 +22,8 @@ ANY APP   on APP          the steps after it work on that open app; without it, 
           undo "STEP"     only when the last step in that app is the one you name
 unnamed   look [WINDOW]   saves a picture of a window, through Cua Driver
           tap X Y [front] | drag X Y X Y [front]     pixels in that picture; front brings the app forward first
-flow      wait MS | say TEXT | pace NUMBER (1 normal, 0.5 twice as fast) | arrow off | doctor
-T3 CODE   chat FOLDER | chat off     hover over the notch to message that project's chats
+flow      wait MS | say TEXT | pace NUMBER (1 normal, 0.5 twice as fast) | doctor
+          done     the arrow waits at its last spot between commands; done fades it out | arrow off quits it
 
 LOGIC PRO: logic is the same tool, already on Logic; these always act on Logic
 
@@ -31,16 +43,16 @@ mixes     snapshot NAME | restore NAME                            faders and sen
 /// name: (how many words it needs, may it run while a take records)
 let table: [String: (Int, Bool)] = [
     "status": (0, true), "show": (0, true), "tracks": (0, true), "list": (0, true), "levels": (1, true), "stop": (0, true),
-    "wait": (1, true), "say": (0, true), "pace": (1, true), "arrow": (1, true), "help": (0, true),
+    "wait": (1, true), "say": (0, true), "pace": (1, true), "arrow": (1, true), "done": (0, true), "help": (0, true),
     "knobs": (2, false), "take": (1, true), "sections": (0, true), "section": (3, true), "reduction": (3, false), "play": (0, false), "record": (0, false), "goto": (1, false), "loop": (1, false),
     "metronome": (1, false), "countin": (1, false), "select": (1, false), "mute": (2, false), "solo": (2, false), "arm": (2, false),
     "monitor": (2, false), "fader": (2, false), "pan": (2, false), "send": (3, false), "set": (4, false), "power": (3, false),
     "open": (2, false), "snapshot": (1, false), "restore": (1, false), "click": (1, false), "menu": (1, false), "key": (1, false),
-    "type": (1, false), "look": (0, true), "tap": (2, false), "drag": (4, false), "doctor": (0, true), "chat": (1, true), "on": (1, true), "launch": (1, true), "apps": (0, true), "windows": (0, true), "front": (0, true), "place": (1, false), "read": (0, true), "fill": (2, false), "waitfor": (1, true), "scroll": (1, false), "undo": (1, false), "save": (0, false), "menus": (1, true),
+    "type": (1, false), "look": (0, true), "tap": (2, false), "drag": (4, false), "doctor": (0, true), "on": (1, true), "launch": (1, true), "apps": (0, true), "windows": (0, true), "front": (0, true), "place": (1, false), "read": (0, true), "fill": (2, false), "waitfor": (1, true), "scroll": (1, false), "undo": (1, false), "save": (0, false), "menus": (1, true),
 ]
 /// steps that work on whatever app is chosen; the rest are Logic's own
 let anywhere: Set<String> = ["on", "launch", "apps", "windows", "front", "place", "list", "read", "click", "fill", "waitfor", "menus", "menu", "key", "type", "scroll", "undo", "look", "tap", "drag"]
-let plain: Set<String> = ["chat", "wait", "say", "pace", "arrow", "help", "doctor"]
+let plain: Set<String> = ["wait", "say", "pace", "arrow", "done", "help", "doctor"]
 func onOff(_ s: String) -> Bool {
     switch s.lowercased() { case "on": return true; case "off": return false; default: fail("say on or off, not \(s)") }
 }
@@ -61,9 +73,8 @@ func key(_ combo: String) {
     }
     guard let code else { fail("no key in \(combo)") }
     if code == codes["z"], flags.contains(.maskCommand) { fail("undo by key is blind, use: undo \"STEP\"") }
-    Hand.fly(CGPoint(x: frame(App.window).midX, y: frame(App.window).minY + 60), "Key \(combo)")
+    Hand.send("say Key \(combo)")
     App.front()
-    Hand.send("tap")
     for down in [true, false] {
         let e = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)!
         e.flags = flags
@@ -88,7 +99,7 @@ func typeText(_ t: String) {
 func status() {
     let p = Logic.position
     print("\(text(Logic.main, "AXTitle"))")
-    print("\(Logic.recording ? "RECORDING" : Logic.isOn("Play") ? "playing" : "stopped") at bar \(Int(p.0)) beat \(Int(p.1)), \(value(Logic.button("Tempo"))) BPM, \(value(Logic.button("Time Signature"))), \(value(Logic.button("Key Signature")))")
+    print("\(Logic.recording ? "RECORDING" : Logic.isOn("Play") ? "playing" : "stopped") at bar \(Int(p.0)) beat \(Int(p.1)), \(value(Logic.button("Tempo"))) BPM, \(value(Logic.button("Time Signature"))), \(Logic.buttons["Key Signature"].map(value) ?? "key not shown in the control bar")")
     print("loop \(Logic.isOn("Cycle") ? "on" : "off"), metronome \(Logic.isOn("Metronome") ? "on" : "off"), count-in \(Logic.isOn("Count In") ? "on" : "off")")
     let e = (attr(Logic.main, "IsDocumentEdited") ?? attr(Logic.main, "AXIsDocumentEdited")) as? Bool
     let alt = (try? FileManager.default.subpathsOfDirectory(atPath: Logic.project + "/Alternatives"))?.filter { $0.hasSuffix("/ProjectData") } ?? []
@@ -96,17 +107,17 @@ func status() {
     if let saved { print("last saved \(saved.formatted(date: .abbreviated, time: .shortened))\(e == true ? ", has unsaved changes" : "")") }
 }
 
-/// reading moves nothing in Logic, so point at what is being read
+/// reading moves nothing, so the arrow stays put and only its caption says what is being read
 func point(_ s: [String]) {
     let name = s.count > 1 ? s[1] : ""
     switch s[0] {
-    case "status": Hand.fly(middle(Logic.button("Tempo")), "Reading the transport")
-    case "tracks": Logic.tracks().first.map { Hand.fly(middle($0.e), "Reading the tracks") }
-    case "levels": name.hasPrefix("/") ? Hand.send("say Reading a recording") : Hand.fly(middle(Logic.track(name).e), "Reading takes")
-    case "show": (name.isEmpty ? Mixer.strips.first : Mixer.strip(name)).map { Hand.fly(middle($0), "Reading the mix") }
-    case "look": Hand.fly(middle(App.window), "Looking")
-    case "read", "windows": Hand.fly(middle(App.window), "Reading")
-    case "list", "menus": Hand.fly(CGPoint(x: frame(App.window).midX, y: 70), "Finding \(name)")
+    case "status": Hand.send("say Reading the transport")
+    case "tracks": Hand.send("say Reading the tracks")
+    case "levels": Hand.send("say Reading \(name.hasPrefix("/") ? "a recording" : "takes")")
+    case "show": Hand.send("say Reading the mix")
+    case "look": Hand.send("say Looking")
+    case "read", "windows": Hand.send("say Reading")
+    case "list", "menus": Hand.send("say Finding \(name)")
     default: break
     }
 }
@@ -118,18 +129,6 @@ func run(_ s: [String]) {
     case "status": status()
     case "show": Mixer.show(x.first)
     case "tracks": Logic.listTracks()
-    case "chat":
-        let dir = URL(fileURLWithPath: x.joined(separator: " ")).standardizedFileURL.path
-        if x[0] == "off" { Hand.store.removeObject(forKey: "t3.project") }
-        else if FileManager.default.fileExists(atPath: dir) { Hand.store.set(dir, forKey: "t3.project") }
-        else { fail("no folder \(dir)") }
-        let r = T3.chats()
-        // the arrow reads the project as it starts
-        Hand.send("quit")
-        usleep(200000)
-        Hand.pipe = -1
-        Hand.connect()
-        print(x[0] == "off" ? "notch chat is off" : r.error ?? "notch chat is on: \(r.list.count) open chats")
     case "on": App.on(x.joined(separator: " "))
     case "launch": App.launch(x.joined(separator: " "))
     case "apps": App.running().forEach { print("\($0.localizedName ?? "")\($0.processIdentifier == NSWorkspace.shared.frontmostApplication?.processIdentifier ? "  (in front)" : "")") }
@@ -189,6 +188,7 @@ func run(_ s: [String]) {
     case "wait": usleep(UInt32(max(0, number(x[0])) * 1000))
     case "say": Hand.send("say " + x.joined(separator: " "))
     case "pace": Hand.store.set(max(0.05, number(x[0])), forKey: "pace"); print("pace \(x[0])")
+    case "done": Hand.send("done")
     case "arrow":
         let p = open(Hand.fifo, O_WRONLY | O_NONBLOCK)
         if x[0] == "off", p >= 0 { _ = write(p, "quit\n", 5); usleep(150000) }

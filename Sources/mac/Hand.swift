@@ -2,17 +2,10 @@ import Cocoa
 /// the visible hand: every action goes through here, so nothing changes without the arrow being there
 enum Hand {
     static let fifo = NSTemporaryDirectory() + "mac-pilot"
-    /// the strip the arrow parks in: the right end of the notch, or a tab at the top centre without one
-    static let dock: CGRect = {
-        guard let s = NSScreen.screens.first else { return .zero }
-        guard s.safeAreaInsets.top > 0, let right = s.auxiliaryTopRightArea else { return CGRect(x: s.frame.width / 2 - 20, y: 0, width: 40, height: 24) }
-        return CGRect(x: right.minX - s.frame.minX - 20, y: 0, width: 56, height: s.safeAreaInsets.top)
-    }()
-    /// where the arrow's tip rests, so the small arrow sits centred in the part that shows
-    static let home = CGPoint(x: dock.maxX - 26, y: dock.midY - 8)
     static var pipe: Int32 = -1
-    static var at = home
     static let store = UserDefaults(suiteName: "mac-pilot")!
+    /// where the last command left the arrow
+    static var at = CGPoint(x: store.double(forKey: "x"), y: store.double(forKey: "y"))
     static var pace: Double { let v = store.double(forKey: "pace"); return v == 0 ? 1 : v }
 
     static func send(_ line: String) {
@@ -35,11 +28,11 @@ enum Hand {
         until(3) { pipe = open(fifo, O_WRONLY | O_NONBLOCK); return pipe >= 0 }
         if pipe < 0 { print("error: the arrow did not start"); exit(1) }
     }
-    /// flight time grows with distance, so short hops are near instant
+    /// long enough for the eye to follow, longer for longer trips
     static func fly(_ p: CGPoint, _ say: String? = nil) {
         if let say { send("say \(say)") }
         let d = hypot(p.x - at.x, p.y - at.y)
-        let ms = d < 2 ? 0 : (70 + min(d * 0.09, 110)) * pace
+        let ms = d < 2 ? 0 : (200 + min(d * 0.35, 300)) * pace
         send("go \(p.x) \(p.y) \(ms)")
         at = p
         usleep(UInt32(ms * 1000))
@@ -71,5 +64,23 @@ enum Hand {
         }
         CGWarpMouseCursorPosition(back)
     }
-    static func rest() { if pipe >= 0 { fly(home); send("say") } }
+    /// is this app the one on top at that point of the screen
+    static func shows(_ pid: pid_t, _ p: CGPoint) -> Bool {
+        let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        for w in all {
+            guard let owner = w[kCGWindowOwnerPID as String] as? pid_t, let layer = w[kCGWindowLayer as String] as? Int,
+                  let b = w[kCGWindowBounds as String] as? NSDictionary, let box = CGRect(dictionaryRepresentation: b), box.contains(p) else { continue }
+            if owner == pid { return true }
+            // panels other apps float above everything are mostly clear, so only ordinary windows cover
+            if layer == 0 { return false }
+        }
+        return NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+    }
+    /// between commands the arrow waits where it last acted; done sends it away
+    static func rest() {
+        guard pipe >= 0 else { return }
+        store.set(at.x, forKey: "x")
+        store.set(at.y, forKey: "y")
+        send("rest")
+    }
 }
